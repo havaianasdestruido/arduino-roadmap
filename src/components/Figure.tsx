@@ -1,5 +1,15 @@
-import { createContext, forwardRef, useContext, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
-import type { CSSProperties, ReactNode } from 'react';
+import {
+  createContext,
+  forwardRef,
+  useContext,
+  useEffect,
+  useId,
+  useImperativeHandle,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
+import type { CSSProperties, KeyboardEvent, ReactNode } from 'react';
 import { getCursor } from '../cursor';
 import { Fig } from '../three/engine';
 import type { View } from '../three/engine';
@@ -77,14 +87,25 @@ function Slider({ c, value, onChange }: { c: Control; value: number; onChange: (
   const pct = ((value - min) / (max - min)) * 100;
   const cursorState = c.color ? COLOR_TO_STATE[c.color] : '-teal';
   const endScrub = () => getCursor()?.removeState('-dragging');
+  // Label and value are tied to the native input so screen readers read
+  // "Etch, slider, 42%" instead of an unlabelled slider. <output> already has
+  // an implicit status role, so the value is announced without a second
+  // live region competing with aria-valuetext.
+  const lab = useId();
 
   useEffect(() => endScrub, []);
 
   return (
     <label className="slider" style={{ '--c': c.color ?? 'var(--teal)' } as CSSProperties}>
       <span className="slider-head">
-        <span className="slider-label">{c.label}</span>
-        {c.format && <output className="slider-value">{c.format(value)}</output>}
+        <span className="slider-label" id={lab}>
+          {c.label}
+        </span>
+        {c.format && (
+          <output className="slider-value" htmlFor={lab}>
+            {c.format(value)}
+          </output>
+        )}
       </span>
       <input
         className="range"
@@ -93,6 +114,8 @@ function Slider({ c, value, onChange }: { c: Control; value: number; onChange: (
         max={max}
         step={c.step ?? 0.001}
         value={value}
+        aria-labelledby={lab}
+        aria-valuetext={c.format ? c.format(value) : undefined}
         onChange={(e) => onChange(Number(e.target.value))}
         onPointerDown={(e) => {
           if (e.pointerType === 'mouse') {
@@ -104,24 +127,46 @@ function Slider({ c, value, onChange }: { c: Control; value: number; onChange: (
         data-cursor={cursorState}
         data-cursor-icon="slide"
         style={{ '--p': pct + '%' } as CSSProperties}
-        aria-valuetext={c.format ? c.format(value) : undefined}
       />
     </label>
   );
 }
 
 function Segments({ c, value, onChange }: { c: Control; value: number; onChange: (v: number) => void }) {
+  const refs = useRef<(HTMLButtonElement | null)[]>([]);
+  const opts = c.options!;
+
+  /** Arrow keys move the selection, Home/End jump to the ends (radio-group pattern). */
+  const onKeyDown = (e: KeyboardEvent<HTMLButtonElement>, i: number) => {
+    const last = opts.length - 1;
+    let next: number | null = null;
+    if (e.key === 'ArrowRight' || e.key === 'ArrowDown') next = i === last ? 0 : i + 1;
+    else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') next = i === 0 ? last : i - 1;
+    else if (e.key === 'Home') next = 0;
+    else if (e.key === 'End') next = last;
+    if (next === null) return;
+    e.preventDefault();
+    onChange(next);
+    refs.current[next]?.focus();
+  };
+
   return (
-    <div className="segments" role="group" aria-label={c.label}>
-      {c.options!.map((o, i) => (
+    <div className="segments" role="radiogroup" aria-label={c.label}>
+      {opts.map((o, i) => (
         <button
           key={o}
+          ref={(el) => {
+            refs.current[i] = el;
+          }}
           type="button"
+          role="radio"
+          aria-checked={i === value}
+          tabIndex={i === value ? 0 : -1}
           className={i === value ? 'is-on' : ''}
-          aria-pressed={i === value}
           data-cursor="-magnetic"
           data-cursor-stick
           onClick={() => onChange(i)}
+          onKeyDown={(e) => onKeyDown(e, i)}
         >
           {o}
         </button>
@@ -245,14 +290,17 @@ export const Figure = forwardRef<FigureHandle, Props>(function Figure(
   };
 
   return (
-    <figure className={'fig' + (fill ? ' fig--fill' : '') + (className ? ' ' + className : '')}>
+    <figure
+      className={'fig' + (fill ? ' fig--fill' : '') + (className ? ' ' + className : '')}
+      aria-label={controls.length ? `${label}, with adjustable controls` : undefined}
+    >
       <div className="fig-stage" style={fill ? undefined : ({ '--ar': String(1 / aspect) } as CSSProperties)}>
         <canvas
           ref={canvasRef}
           className="fig-canvas"
           tabIndex={0}
           role="img"
-          aria-label={`${label}. Interactive 3D model: drag, or use the arrow keys, to rotate.`}
+          aria-label={`${label}. Interactive 3D model. Drag with the pointer, or focus it and use the arrow keys, to rotate.`}
           data-cursor={cursorState}
           data-cursor-text={failed || !cursorText ? undefined : cursorText}
         />
@@ -268,7 +316,7 @@ export const Figure = forwardRef<FigureHandle, Props>(function Figure(
         {failed && <p className="fig-fail">This figure is a live 3D model and needs WebGL, which this browser has switched off.</p>}
       </div>
       {controls.length > 0 && (
-        <div className="fig-controls">
+        <div className="fig-controls" role="group" aria-label="Figure controls">
           {controls.map((c) =>
             c.options ? (
               <Segments key={c.key} c={c} value={values[c.key]} onChange={(v) => change(c.key, v)} />
