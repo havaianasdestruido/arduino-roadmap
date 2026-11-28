@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import type { KeyboardEvent } from 'react';
 import { Chapter, Prose } from '../components/layout';
 import { getChipPreview } from '../cursor';
 
@@ -111,6 +112,26 @@ export function Tree() {
   const fam = useMemo(() => family(sel), [sel]);
   const node = byId[sel];
   const chip = CHIPS[node.chip];
+  const selIndex = NODES.findIndex((n) => n.id === sel);
+  const at = (i: number) => NODES[(i + NODES.length) % NODES.length].id;
+
+  /** Arrow keys walk the boards, Home/End jump to the ends of the chart. */
+  const onNodeKeyDown = (e: KeyboardEvent<SVGGElement>) => {
+    let next: string | null = null;
+    if (e.key === 'ArrowRight' || e.key === 'ArrowDown') next = at(selIndex + 1);
+    else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') next = at(selIndex - 1);
+    else if (e.key === 'Home') next = NODES[0].id;
+    else if (e.key === 'End') next = NODES[NODES.length - 1].id;
+    else if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      setSel(byId[(e.currentTarget as SVGGElement).dataset.id!].id);
+      return;
+    }
+    if (next === null) return;
+    e.preventDefault();
+    setSel(next);
+    document.getElementById(`tree-node-${next}`)?.focus();
+  };
 
   return (
     <Chapter id="family" n="11" years="2005 → 2013" year={2013} title="The whole family">
@@ -122,7 +143,12 @@ export function Tree() {
       </Prose>
       <div className="tree">
         <p className="tree-hint">Swipe sideways to see every year →</p>
-        <div className="tree-scroll" tabIndex={0} role="group" aria-label="Arduino family tree, scrollable">
+        <div
+          className="tree-scroll"
+          tabIndex={0}
+          role="group"
+          aria-label="Arduino family tree: scrollable chart, also reachable board by board with the tab key"
+        >
           <svg viewBox="0 0 1000 510" role="img" aria-label="Family tree of Arduino boards from 2005 to 2013">
             <defs>
               <marker id="arr" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto">
@@ -158,7 +184,7 @@ export function Tree() {
                   fill="none"
                   stroke="var(--blue)"
                   strokeWidth={on ? 2.6 : 1.6}
-                  opacity={on ? 1 : 0.22}
+                  opacity={on ? 1 : 0.3}
                   markerEnd="url(#arr)"
                 />
               );
@@ -169,20 +195,17 @@ export function Tree() {
               return (
                 <g
                   key={n.id}
+                  id={`tree-node-${n.id}`}
+                  data-id={n.id}
                   className={'tree-node' + (on ? '' : ' is-dim') + (n.id === sel ? ' is-sel' : '')}
                   transform={`translate(${X(n.yr)} ${Y(n.lane)})`}
                   role="button"
-                  tabIndex={0}
+                  tabIndex={n.id === sel ? 0 : -1}
                   aria-pressed={n.id === sel}
                   aria-label={`${n.label}, ${Math.floor(n.yr)}, ${CHIPS[n.chip][0]}`}
                   data-cursor="-ring"
                   onClick={() => setSel(n.id)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter' || e.key === ' ') {
-                      e.preventDefault();
-                      setSel(n.id);
-                    }
-                  }}
+                  onKeyDown={onNodeKeyDown}
                 >
                   <rect x="-22" y="-22" width="44" height="44" fill="transparent" stroke="none" style={{ transform: 'none' }} />
                   {n.id === sel && <rect x="-11" y="-11" width="22" height="22" rx="4" fill="none" stroke="var(--ink)" strokeWidth="1.8" style={{ transform: 'none' }} />}
@@ -195,6 +218,18 @@ export function Tree() {
             })}
           </svg>
         </div>
+        {/* The chart scrolls sideways on phones; this native select means every
+            board is one tap away even when its square is off screen. */}
+        <label className="tree-picker">
+          <span>Board</span>
+          <select value={sel} onChange={(e) => setSel(e.target.value)}>
+            {NODES.map((n) => (
+              <option key={n.id} value={n.id}>
+                {n.label} — {Math.floor(n.yr)} · {CHIPS[n.chip][0]}
+              </option>
+            ))}
+          </select>
+        </label>
         <div className="tree-card" aria-live="polite">
           <p className="meta">
             {Math.floor(node.yr)} · <span className="swatch" style={{ background: chip[1] }} />

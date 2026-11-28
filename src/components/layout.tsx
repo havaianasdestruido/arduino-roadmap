@@ -27,22 +27,26 @@ export const yearStore = store(2005);
 /** The delay() the reader chose in the Blink figure; the LED in the top bar follows it. */
 export const blinkStore = store(1000);
 
-const reduced = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+const reduced = () =>
+  typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 const THEME_KEY = 'arduino-theme';
 type Theme = 'dark' | 'light';
 
 function currentTheme(): Theme {
+  if (typeof document === 'undefined') return 'dark';
   return document.documentElement.getAttribute('data-theme') === 'light' ? 'light' : 'dark';
 }
 
-function applyTheme(theme: Theme) {
+function applyTheme(theme: Theme, persist: boolean) {
   document.documentElement.setAttribute('data-theme', theme);
   document.querySelector('meta[name="theme-color"]')?.setAttribute('content', theme === 'dark' ? '#10181c' : '#f5f3ec');
-  try {
-    localStorage.setItem(THEME_KEY, theme);
-  } catch {
-    /* ignore quota / private mode */
+  if (persist) {
+    try {
+      localStorage.setItem(THEME_KEY, theme);
+    } catch {
+      /* ignore quota / private mode */
+    }
   }
   refreshTheme();
 }
@@ -67,9 +71,12 @@ function MoonIcon() {
 function ThemeToggle() {
   const [theme, setTheme] = useState<Theme>(currentTheme);
   const next: Theme = theme === 'dark' ? 'light' : 'dark';
+  // Only an explicit choice is stored; a first visit keeps following the OS.
+  const mounted = useRef(false);
 
   useEffect(() => {
-    applyTheme(theme);
+    applyTheme(theme, mounted.current);
+    mounted.current = true;
   }, [theme]);
 
   return (
@@ -92,8 +99,9 @@ function ThemeToggle() {
 const YEARS = [2005, 2006, 2007, 2008, 2009, 2010, 2011, 2012, 2013];
 
 export function TopBar() {
-  const year = useSyncExternalStore(yearStore.sub, yearStore.get);
-  const blink = useSyncExternalStore(blinkStore.sub, blinkStore.get);
+  // the third argument keeps this legal if the page is ever prerendered
+  const year = useSyncExternalStore(yearStore.sub, yearStore.get, yearStore.get);
+  const blink = useSyncExternalStore(blinkStore.sub, blinkStore.get, blinkStore.get);
   const line = useRef<HTMLSpanElement>(null);
 
   useEffect(() => {
@@ -247,7 +255,7 @@ export function ScrollScene({ steps, stage }: { steps: Step[]; stage: (active: n
     <Scope>
       <div className="scrolly">
         <div className="scrolly-stage">{stage(active)}</div>
-        <ol className="scrolly-steps">
+        <ol className="scrolly-steps" aria-label="Scenes in this chapter">
           {steps.map((s, i) => (
             <li
               key={s.title}

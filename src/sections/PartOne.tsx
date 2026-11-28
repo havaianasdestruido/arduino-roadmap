@@ -65,7 +65,7 @@ export function Hero() {
             <span>Board Field Guide</span>
           </p>
           <h1 data-cursor="-exclusion -lg">
-            <span className="h1-top">Evolution of</span>
+            <span className="h1-top">Evolution of</span>{' '}
             <span className="h1-main">Arduino</span>
           </h1>
           <p className="hero-lede">
@@ -128,15 +128,16 @@ export function Origins() {
           Since exploding onto the maker scene, Arduino has cultivated a flourishing community of inventors, engineers,
           and hackers dedicated to sharing code and developing hardware under an open-source banner.
         </Note>
-        <p>
-          What follows is the hardware side of that story. Each figure is live: drag it to turn it around, and where
-          there is a slider, pull it. Words{' '}
-          <span className="term is-static" data-cursor="-opaque -hot">
-            marked like this
-          </span>{' '}
-          point at part of a model when you hover or tap them.
-        </p>
+        <p>What follows is the hardware side of that story.</p>
       </Prose>
+      <div className="howto" data-cursor="-opaque -hot">
+        <span className="howto-k">How to read the figures</span>
+        <p>
+          <b>Drag</b> a model to turn it around — a sideways drag keeps the page scrolling. Where a figure has a
+          slider, pull it. <span className="mark">Words marked like this</span> light up the part of the model they
+          name: hover with a mouse, or tap on a touch screen.
+        </p>
+      </div>
     </Chapter>
   );
 }
@@ -319,7 +320,7 @@ const lineage: Step[] = [
 
 export function Lineage() {
   return (
-    <Chapter id="lineage" n="03" years="2005 → 2008" title="One silhouette, six boards">
+    <Chapter id="lineage" n="03" years="2005 → 2008" year={2005} title="One silhouette, six boards">
       <Prose year={2005}>
         <p>
           While hobbyists etched, the official line was changing fast. Keep an eye on the outline as you scroll,
