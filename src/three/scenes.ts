@@ -394,7 +394,11 @@ export const setupMemory: Setup = (fig) => {
   mesh.castShadow = mesh.receiveShadow = true;
   mesh.frustumCulled = false;
   const col = new THREE.Color();
-  for (let i = 0; i < N; i++) mesh.setColorAt(i, col.set(TIER_COLORS[TIERS.findIndex((t) => i < t)]));
+  // Tier index only steps forward as i grows, so one pass replaces N scans of TIERS.
+  for (let i = 0, tier = 0; i < N; i++) {
+    if (i >= TIERS[tier]) tier++;
+    mesh.setColorAt(i, col.set(TIER_COLORS[tier]));
+  }
   const frame = new THREE.LineSegments(
     new THREE.EdgesGeometry(new THREE.BoxGeometry(8, 8, 8)),
     new THREE.LineBasicMaterial({
