@@ -394,7 +394,11 @@ export const setupMemory: Setup = (fig) => {
   mesh.castShadow = mesh.receiveShadow = true;
   mesh.frustumCulled = false;
   const col = new THREE.Color();
-  for (let i = 0; i < N; i++) mesh.setColorAt(i, col.set(TIER_COLORS[TIERS.findIndex((t) => i < t)]));
+  // Tier index only steps forward as i grows, so one pass replaces N scans of TIERS.
+  for (let i = 0, tier = 0; i < N; i++) {
+    if (i >= TIERS[tier]) tier++;
+    mesh.setColorAt(i, col.set(TIER_COLORS[tier]));
+  }
   const frame = new THREE.LineSegments(
     new THREE.EdgesGeometry(new THREE.BoxGeometry(8, 8, 8)),
     new THREE.LineBasicMaterial({
@@ -413,24 +417,31 @@ export const setupMemory: Setup = (fig) => {
   const pos = new THREE.Vector3();
   const q = new THREE.Quaternion();
   const sc = new THREE.Vector3();
+  const at = (i: number) => {
+    pos.set((i % 8) - 3.5, Math.floor(i / 64) + 0.5, 3.5 - (Math.floor(i / 8) % 8));
+    m4.compose(pos, q, sc.setScalar(1));
+    mesh.setMatrixAt(i, m4);
+  };
   let cur = 8;
   let target = 8;
+  let prevCur = cur;
   const place = () => {
     const count = Math.max(1, Math.min(N, Math.ceil(cur)));
-    for (let i = 0; i < count; i++) {
+    // Cubes at or beyond count are not drawn, and a cube's scale is fixed once cur - i >= 1,
+    // so only the two cubes straddling the easing front plus newly revealed ones change.
+    // That is O(1) per frame instead of O(N), writing exactly max(0.001, smooth(cur - i)).
+    const from = Math.max(0, Math.floor(Math.min(cur, prevCur) - 1));
+    for (let i = from; i < count; i++) {
       const s = Math.max(0.001, smooth(clamp(cur - i)));
       pos.set((i % 8) - 3.5, Math.floor(i / 64) + 0.5, 3.5 - (Math.floor(i / 8) % 8));
       m4.compose(pos, q, sc.setScalar(s));
       mesh.setMatrixAt(i, m4);
     }
+    prevCur = cur;
     mesh.count = count;
     mesh.instanceMatrix.needsUpdate = true;
   };
-  for (let i = 0; i < N; i++) {
-    pos.set((i % 8) - 3.5, Math.floor(i / 64) + 0.5, 3.5 - (Math.floor(i / 8) % 8));
-    m4.compose(pos, q, sc.setScalar(1));
-    mesh.setMatrixAt(i, m4);
-  }
+  for (let i = 0; i < N; i++) at(i);
   place();
   fig.add((_t, dt) => {
     if (cur === target) return false;
